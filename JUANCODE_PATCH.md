@@ -42,7 +42,8 @@ This method ensures the patch persists across `npm install`:
 npm install -D patch-package postinstall-postinstall
 
 # Make the change to the file as described above
-nano node_modules/@whiskeysockets/baileys/lib/Socket/socket.js
+# Edit: node_modules/@whiskeysockets/baileys/lib/Socket/socket.js
+# (use your preferred text editor: nano, vim, code, notepad++, etc.)
 
 # Create a patch
 npx patch-package @whiskeysockets/baileys
@@ -57,8 +58,8 @@ npx patch-package @whiskeysockets/baileys
 After running `npm install`, make the following change:
 
 ```bash
-# Open the file
-nano node_modules/@whiskeysockets/baileys/lib/Socket/socket.js
+# Edit the file using your preferred text editor
+# File: node_modules/@whiskeysockets/baileys/lib/Socket/socket.js
 
 # Find line 352 and change:
 const pairingCode = customPairingCode ?? bytesToCrockford(randomBytes(5));
