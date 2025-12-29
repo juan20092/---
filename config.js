@@ -35,7 +35,7 @@ global.owner = [
 
 
 //✎﹏﹏﹏﹏﹏﹏﹏﹏﹏﹏﹏﹏﹏﹏﹏﹏
-global.Sesion = 'Data/Sesiones','573223702049'
+global.Sesion = 'Data/Sesiones'
 global.mods = ['573223702049']
 global.suittag = ['573223702049'] 
 global.prems = ['573223702049']
