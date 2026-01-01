@@ -7,85 +7,109 @@ import chalk from "chalk"
 import fetch from "node-fetch"
 import ws from "ws"
 
-const { proto } = (await import("@whiskeysockets/baileys")).default
 const isNumber = x => typeof x === "number" && !isNaN(x)
-const delay = ms => isNumber(ms) && new Promise(resolve => setTimeout(function () {
-clearTimeout(this)
-resolve()
-}, ms))
+const delay = ms => isNumber(ms) && new Promise(resolve => setTimeout(resolve, ms))
+
+const DIGITS = (s = "") => String(s).replace(/\D/g, "")
+
+const OWNER_NUMBERS = (global.owner || []).map(v =>
+  Array.isArray(v) ? DIGITS(v[0]) : DIGITS(v)
+)
+
+function isOwnerBySender(sender) {
+  return OWNER_NUMBERS.includes(DIGITS(sender))
+}
 
 export async function handler(chatUpdate) {
-this.msgqueque = this.msgqueque || []
-this.uptime = this.uptime || Date.now()
-if (!chatUpdate) return
-this.pushMessage(chatUpdate.messages).catch(console.error)
-let m = chatUpdate.messages[chatUpdate.messages.length - 1]
-if (!m) return
-if (global.db.data == null) await global.loadDatabase()
-try {
-m = smsg(this, m) || m
-if (!m) return
-m.exp = 0
-try {
-let user = global.db.data.users[m.sender]
-if (typeof user !== "object") global.db.data.users[m.sender] = {}
-if (user) {
-if (!("name" in user)) user.name = m.name
-if (!("exp" in user) || !isNumber(user.exp)) user.exp = 0
-if (!("coin" in user) || !isNumber(user.coin)) user.coin = 0
-if (!("bank" in user) || !isNumber(user.bank)) user.bank = 0
-if (!("level" in user) || !isNumber(user.level)) user.level = 0
-if (!("health" in user) || !isNumber(user.health)) user.health = 100
-if (!("genre" in user)) user.genre = ""
-if (!("birth" in user)) user.birth = ""
-if (!("marry" in user)) user.marry = ""
-if (!("description" in user)) user.description = ""
-if (!("packstickers" in user)) user.packstickers = null
-if (!("premium" in user)) user.premium = false
-if (!("premiumTime" in user)) user.premiumTime = 0
-if (!("banned" in user)) user.banned = false
-if (!("bannedReason" in user)) user.bannedReason = ""
-if (!("commands" in user) || !isNumber(user.commands)) user.commands = 0
-if (!("afk" in user) || !isNumber(user.afk)) user.afk = -1
-if (!("afkReason" in user)) user.afkReason = ""
-if (!("warn" in user) || !isNumber(user.warn)) user.warn = 0
-} else global.db.data.users[m.sender] = {
-name: m.name,
-exp: 0,
-coin: 0,
-bank: 0,
-level: 0,
-health: 100,
-genre: "",
-birth: "",
-marry: "",
-description: "",
-packstickers: null,
-premium: false,
-premiumTime: 0,
-banned: false,
-bannedReason: "",
-commands: 0,
-afk: -1,
-afkReason: "",
-warn: 0
+  this.msgqueque = this.msgqueque || []
+  this.uptime = this.uptime || Date.now()
+  if (!chatUpdate) return
+  this.pushMessage(chatUpdate.messages).catch(console.error)
+
+  let m = chatUpdate.messages[chatUpdate.messages.length - 1]
+  if (!m) return
+
+  if (global.db.data == null)
+    await global.loadDatabase()
+
+  try {
+    m = smsg(this, m) || m
+    if (!m) return
+    m.exp = 0
+
+    if (typeof m.text !== "string") m.text = ""
+
+   try {
+  const st =
+    m.message?.stickerMessage ||
+    m.message?.ephemeralMessage?.message?.stickerMessage ||
+    null
+
+  if (st && m.isGroup) {
+    const jsonPath = './comandos.json'
+    if (!fs.existsSync(jsonPath)) fs.writeFileSync(jsonPath, '{}')
+
+    const map = JSON.parse(fs.readFileSync(jsonPath, 'utf-8') || '{}')
+
+    const groupMap = map[m.chat]
+    if (!groupMap) return
+
+    const rawSha = st.fileSha256 || st.fileSha256Hash || st.filehash
+    const candidates = []
+
+    if (rawSha) {
+      if (Buffer.isBuffer(rawSha)) {
+        candidates.push(rawSha.toString('base64'))
+      } else if (ArrayBuffer.isView(rawSha)) {
+        candidates.push(Buffer.from(rawSha).toString('base64'))
+      } else if (typeof rawSha === 'string') {
+        candidates.push(rawSha)
+      }
+    }
+
+    let mapped = null
+    for (const k of candidates) {
+      if (groupMap[k] && groupMap[k].trim()) {
+        mapped = groupMap[k].trim()
+        break
+      }
+    }
+
+    if (mapped) {
+      const pref = (Array.isArray(global.prefixes) && global.prefixes[0]) || '.'
+      const injected = mapped.startsWith(pref) ? mapped : pref + mapped
+
+      m.text = injected.toLowerCase()
+      m.isCommand = true
+
+      console.log('✅ Sticker→cmd (solo grupo):', m.chat, m.text)
+    }
+  }
+} catch (e) {
+  console.error('❌ Error Sticker→cmd:', e)
 }
-let chat = global.db.data.chats[m.chat]
-if (typeof chat !== "object") global.db.data.chats[m.chat] = {}
-if (chat) {
-if (!("isBanned" in chat)) chat.isBanned = false
-if (!("isMute" in chat)) chat.isMute = false;
-if (!("welcome" in chat)) chat.welcome = false
-if (!("sWelcome" in chat)) chat.sWelcome = ""
-if (!("sBye" in chat)) chat.sBye = ""
-if (!("detect" in chat)) chat.detect = true
-if (!("primaryBot" in chat)) chat.primaryBot = null
-if (!("modoadmin" in chat)) chat.modoadmin = false
-if (!("antiLink" in chat)) chat.antiLink = true
-if (!("nsfw" in chat)) chat.nsfw = false
-if (!("economy" in chat)) chat.economy = true;
-if (!("gacha" in chat)) chat.gacha = true
-} else global.db.data.chats[m.chat] = {
+
+    const user = global.db.data.users[m.sender] ||= {
+      name: m.name,
+      exp: 0,
+      level: 0,
+      health: 100,
+      genre: "",
+      birth: "",
+      marry: "",
+      description: "",
+      packstickers: null,
+      premium: false,
+      premiumTime: 0,
+      banned: false,
+      bannedReason: "",
+      commands: 0,
+      afk: -1,
+      afkReason: "",
+      warn: 0
+    }
+
+const chat = global.db.data.chats[m.chat] ||= {
 isBanned: false,
 isMute: false,
 welcome: false,
@@ -95,62 +119,75 @@ detect: true,
 primaryBot: null,
 modoadmin: false,
 antiLink: true,
-nsfw: false,
-economy: true,
-gacha: true
+nsfw: false
 }
-let settings = global.db.data.settings[this.user.jid]
-if (typeof settings !== "object") global.db.data.settings[this.user.jid] = {}
-if (settings) {
-if (!("self" in settings)) settings.self = false
-if (!("jadibotmd" in settings)) settings.jadibotmd = true
-} else global.db.data.settings[this.user.jid] = {
+
+const settings = global.db.data.settings[this.user.jid] ||= {
 self: false,
-jadibotmd: true
-}} catch (e) {
+restrict: true,
+antiPrivate: false,
+gponly: false
+}
+
+const isROwner = isOwnerBySender(m.sender)
+const isOwner = isROwner || m.fromMe
+const isPrems = isROwner || user.premium === true
+const isOwners = isROwner || m.sender === this.user.jid
+
+if (settings.self && !isOwners) return
+if (m.isBaileys) return
+
+let groupMetadata = {}
+let participants = []
+let userGroup = {}
+let botGroup = {}
+let isRAdmin = false
+let isAdmin = false
+let isBotAdmin = false
+
+if (m.isGroup) {
+try {
+groupMetadata = await this.groupMetadata(m.chat)
+participants = groupMetadata.participants || []
+
+const userParticipant = participants.find(p =>
+p.id === m.sender || p.jid === m.sender
+)
+
+const botParticipant = participants.find(p =>
+p.id === this.user.jid || p.jid === this.user.jid
+)
+
+isRAdmin =
+userParticipant?.admin === "superadmin" ||
+DIGITS(m.sender) === DIGITS(groupMetadata.owner)
+
+isAdmin =
+isRAdmin || userParticipant?.admin === "admin"
+
+isBotAdmin =
+botParticipant?.admin === "admin" ||
+botParticipant?.admin === "superadmin"
+
+userGroup = userParticipant || {}
+botGroup = botParticipant || {}
+
+} catch (e) {
 console.error(e)
 }
-if (typeof m.text !== "string") m.text = ""
-const user = global.db.data.users[m.sender]
-try {
-const actual = user.name || ""
-const nuevo = m.pushName || await this.getName(m.sender)
-if (typeof nuevo === "string" && nuevo.trim() && nuevo !== actual) {
-user.name = nuevo
-}} catch {}
-const chat = global.db.data.chats[m.chat]
-const settings = global.db.data.settings[this.user.jid]  
-const isROwner = [...global.owner.map((number) => number)].map(v => v.replace(/[^0-9]/g, "") + "@s.whatsapp.net").includes(m.sender)
-const isOwner = isROwner || m.fromMe
-const isPrems = isROwner || global.prems.map(v => v.replace(/[^0-9]/g, "") + "@s.whatsapp.net").includes(m.sender) || user.premium == true
-const isOwners = [this.user.jid, ...global.owner.map((number) => number + "@s.whatsapp.net")].includes(m.sender)
-if (opts["queque"] && m.text && !(isPrems)) {
-const queque = this.msgqueque, time = 1000 * 5
-const previousID = queque[queque.length - 1]
-queque.push(m.id || m.key.id)
-setInterval(async function () {
-if (queque.indexOf(previousID) === -1) clearInterval(this)
-await delay(time)
-}, time)
 }
- 
-if (m.isBaileys) return
-m.exp += Math.ceil(Math.random() * 10)
-let usedPrefix
-const groupMetadata = m.isGroup ? { ...(conn.chats[m.chat]?.metadata || await this.groupMetadata(m.chat).catch(_ => null) || {}), ...(((conn.chats[m.chat]?.metadata || await this.groupMetadata(m.chat).catch(_ => null) || {}).participants) && { participants: ((conn.chats[m.chat]?.metadata || await this.groupMetadata(m.chat).catch(_ => null) || {}).participants || []).map(p => ({ ...p, id: p.jid, jid: p.jid, lid: p.lid })) }) } : {}
-const participants = ((m.isGroup ? groupMetadata.participants : []) || []).map(participant => ({ id: participant.jid, jid: participant.jid, lid: participant.lid, admin: participant.admin }))
-const userGroup = (m.isGroup ? participants.find((u) => conn.decodeJid(u.jid) === m.sender) : {}) || {}
-const botGroup = (m.isGroup ? participants.find((u) => conn.decodeJid(u.jid) == this.user.jid) : {}) || {}
-const isRAdmin = userGroup?.admin == "superadmin" || false
-const isAdmin = isRAdmin || userGroup?.admin == "admin" || false
-const isBotAdmin = botGroup?.admin || false
 
-const ___dirname = path.join(path.dirname(fileURLToPath(import.meta.url)), "./plugins")
+let usedPrefix = ""
+const ___dirname = path.join(path.dirname(fileURLToPath(import.meta.url)), "plugins")
+
 for (const name in global.plugins) {
 const plugin = global.plugins[name]
 if (!plugin) continue
 if (plugin.disabled) continue
+
 const __filename = join(___dirname, name)
+
+try {
 if (typeof plugin.all === "function") {
 try {
 await plugin.all.call(this, m, {
@@ -163,23 +200,31 @@ settings
 })
 } catch (err) {
 console.error(err)
-}}
-if (!opts["restrict"])
+}
+}
+
+if (!opts["restrict"]) {
 if (plugin.tags && plugin.tags.includes("admin")) {
 continue
 }
+}
+
 const strRegex = (str) => str.replace(/[|\\{}()[\]^$+*?.]/g, "\\$&")
-const pluginPrefix = plugin.customPrefix || conn.prefix || global.prefix
-const match = (pluginPrefix instanceof RegExp ?
+const pluginPrefix = plugin.customPrefix || this.prefix || global.prefix
+
+const match = (
+pluginPrefix instanceof RegExp ?
 [[pluginPrefix.exec(m.text), pluginPrefix]] :
 Array.isArray(pluginPrefix) ?
 pluginPrefix.map(prefix => {
-const regex = prefix instanceof RegExp ?
-prefix : new RegExp(strRegex(prefix))
+const regex = prefix instanceof RegExp ? prefix : new RegExp(strRegex(prefix))
 return [regex.exec(m.text), regex]
-}) : typeof pluginPrefix === "string" ?
+}) :
+typeof pluginPrefix === "string" ?
 [[new RegExp(strRegex(pluginPrefix)).exec(m.text), new RegExp(strRegex(pluginPrefix))]] :
-[[[], new RegExp]]).find(prefix => prefix[1])
+[[[], new RegExp]]
+).find(prefix => prefix[1])
+
 if (typeof plugin.before === "function") {
 if (await plugin.before.call(this, m, {
 match,
@@ -200,12 +245,13 @@ __filename,
 user,
 chat,
 settings
-}))
+})) {
 continue
 }
-if (typeof plugin !== "function") {
-continue
 }
+
+if (typeof plugin !== "function") continue
+
 if ((usedPrefix = (match[0] || "")[0])) {
 const noPrefix = m.text.replace(usedPrefix, "")
 let [command, ...args] = noPrefix.trim().split(" ").filter(v => v)
@@ -214,16 +260,16 @@ let _args = noPrefix.trim().split(" ").slice(1)
 let text = _args.join(" ")
 command = (command || "").toLowerCase()
 const fail = plugin.fail || global.dfail
+
 const isAccept = plugin.command instanceof RegExp ?
 plugin.command.test(command) :
 Array.isArray(plugin.command) ?
-plugin.command.some(cmd => cmd instanceof RegExp ?
-cmd.test(command) : cmd === command) :
+plugin.command.some(cmd => cmd instanceof RegExp ? cmd.test(command) : cmd === command) :
 typeof plugin.command === "string" ?
 plugin.command === command : false
+
 global.comando = command
 
-if (!isOwners && settings.self) return
 if ((m.id.startsWith("NJX-") || (m.id.startsWith("BAE5") && m.id.length === 16) || (m.id.startsWith("B24E") && m.id.length === 20))) return
 
 if (global.db.data.chats[m.chat].primaryBot && global.db.data.chats[m.chat].primaryBot !== this.user.jid) {
@@ -234,61 +280,39 @@ if (primaryBotConn && primaryBotInGroup || global.db.data.chats[m.chat].primaryB
 throw !1
 } else {
 global.db.data.chats[m.chat].primaryBot = null
-}} else {
+}
 }
 
 if (!isAccept) continue
+
 m.plugin = name
-global.db.data.users[m.sender].commands++
-if (chat) {
-const botId = this.user.jid
-const primaryBotId = chat.primaryBot
-if (name !== "group-banchat.js" && chat?.isBanned && !isROwner) {
-if (!primaryBotId || primaryBotId === botId) {
-const aviso = `🚫 𝐸𝑙 𝑏𝑜𝑡 *${botname}* 𝑒𝑠𝑡𝑎́ 𝑑𝑒𝑠𝑎𝑐𝑡𝑖𝑣𝑎𝑑𝑜 𝑒𝑛 𝑒𝑠𝑡𝑒 𝑔𝑟𝑢𝑝𝑜\n\n> ✯ 𝑈𝑛 *𝑎𝑑𝑚𝑖𝑛𝑖𝑠𝑡𝑟𝑎𝑑𝑜𝑟* 𝑝𝑢𝑒𝑑𝑒 𝑎𝑐𝑡𝑖𝑣𝑎𝑟𝑙𝑜 𝑐𝑜𝑛 𝑒𝑙 𝑐𝑜𝑚𝑎𝑛𝑑𝑜:\n> » *${usedPrefix}bot on*`.trim()
-await m.reply(aviso)
-return
-}}
-if (m.text && user.banned && !isROwner) {
-const mensaje = `ꕥ Estas baneado/a, no puedes usar comandos en este bot!\n\n> ● *Razón ›* ${user.bannedReason}\n\n> ● Si este Bot es cuenta oficial y tienes evidencia que respalde que este mensaje es un error, puedes exponer tu caso con un moderador.`.trim()
-if (!primaryBotId || primaryBotId === botId) {
-m.reply(mensaje)
-return
-}}}
-if (!isOwners && !m.chat.endsWith('g.us') && !/code|p|ping|qr|estado|status|infobot|botinfo|report|reportar|invite|join|logout|suggest|help|menu/gim.test(m.text)) return
-const adminMode = chat.modoadmin || false
-const wa = plugin.botAdmin || plugin.admin || plugin.group || plugin || noPrefix || pluginPrefix || m.text.slice(0, 1) === pluginPrefix || plugin.command
-if (adminMode && !isOwner && m.isGroup && !isAdmin && wa) return
-if (plugin.rowner && plugin.owner && !(isROwner || isOwner)) {
-fail("owner", m, this)
-continue
-}
-if (plugin.rowner && !isROwner) {
-fail("rowner", m, this)
-continue
-}
-if (plugin.owner && !isOwner) {
-fail("owner", m, this)
-continue
-}
-if (plugin.premium && !isPrems) {
-fail("premium", m, this)
-continue
-}
-if (plugin.group && !m.isGroup) {
-fail("group", m, this)
-continue
-} 
-if (plugin.botAdmin && !isBotAdmin) {
-fail("botAdmin", m, this)
-continue
-} 
-if (plugin.admin && !isAdmin) {
-fail("admin", m, this)
-continue
-}
+global.db.data.users[m.sender].commands = (global.db.data.users[m.sender].commands || 0) + 1
+
+if (chat.modoadmin && !isOwner && m.isGroup && !isAdmin) return
+if (plugin.rowner && plugin.owner && !(isROwner || isOwner)) { fail("owner", m, this); continue }
+if (plugin.rowner && !isROwner) { fail("rowner", m, this); continue }
+if (plugin.owner && !isOwner) { fail("owner", m, this); continue }
+if (plugin.premium && !isPrems) { fail("premium", m, this); continue }
+if (plugin.group && !m.isGroup) { fail("group", m, this); continue }
+if (plugin.botAdmin && !isBotAdmin) { fail("botAdmin", m, this); continue }
+if (plugin.admin && !isAdmin) { fail("admin", m, this); continue }
+if (plugin.private && m.isGroup) { fail("private", m, this); continue }
+
 m.isCommand = true
 m.exp += plugin.exp ? parseInt(plugin.exp) : 10
+
+// Definir rcanal para mensajes con referencia de canal
+const rcanal = {
+  contextInfo: {
+    isForwarded: true,
+    forwardedNewsletterMessageInfo: {
+      newsletterJid: '120363419404216418@newsletter',
+      newsletterName: global.namebot || '⟦͟͟͞͞★𝐆𝐄𝐍𝐎𝐒 𝘽𝙊𝙏 𝘾𝙃𝘼𝙉𝙉𝙀𝙇★͟͟͞͞⟧',
+      serverMessageId: -1
+    }
+  }
+}
+
 let extra = {
 match,
 usedPrefix,
@@ -309,12 +333,14 @@ isAdmin,
 isBotAdmin,
 isPrems,
 chatUpdate,
+rcanal,
 __dirname: ___dirname,
 __filename,
 user,
 chat,
 settings
 }
+
 try {
 await plugin.call(this, m, extra)
 } catch (err) {
@@ -326,7 +352,17 @@ try {
 await plugin.after.call(this, m, extra)
 } catch (err) {
 console.error(err)
-}}}}}} catch (err) {
+}
+}
+}
+}
+
+} catch (err) {
+console.error(err)
+}
+}
+
+} catch (err) {
 console.error(err)
 } finally {
 if (opts["queque"] && m.text) {
@@ -334,28 +370,33 @@ const quequeIndex = this.msgqueque.indexOf(m.id || m.key.id)
 if (quequeIndex !== -1)
 this.msgqueque.splice(quequeIndex, 1)
 }
-let user = global.db.data.users[m.sender]
-if (m) {
-if (m.sender && user) {
-user.exp += m.exp
-}}
+if (m?.sender && global.db.data.users[m.sender]) {
+global.db.data.users[m.sender].exp += m.exp
+}
 try {
 if (!opts["noprint"]) await (await import("./lib/print.js")).default(m, this)
 } catch (err) {
 console.warn(err)
 console.log(m.message)
-}}}
-
-global.dfail = (type, m, conn) => {
-const msg = {
-rowner: `『🪙』𝐸𝑙 𝑐𝑜𝑚𝑎𝑛𝑑𝑜 𝑠𝑜𝑙𝑜 𝑝𝑢𝑒𝑑𝑒 𝑠𝑒𝑟 𝑢𝑠𝑎𝑑𝑜 𝑝𝑜𝑟 𝑙𝑜𝑠 𝑐𝑟𝑒𝑎𝑑𝑜𝑟𝑒𝑠 𝑑𝑒𝑙 𝑏𝑜𝑡.`,
-premium: `『💥』𝐸𝑙 𝑐𝑜𝑚𝑎𝑛𝑑𝑜 𝑠𝑜𝑙𝑜 𝑝𝑢𝑒𝑑𝑒 𝑠𝑒𝑟 𝑢𝑠𝑎𝑑𝑜 𝑝𝑜𝑟 𝑙𝑜𝑠 𝑢𝑠𝑢𝑎𝑟𝑖𝑜𝑠 𝑝𝑟𝑒𝑚𝑖𝑢𝑚.`,
-group: `『💥』𝐸𝑙 𝑐𝑜𝑚𝑎𝑛𝑑𝑜 𝑠𝑜𝑙𝑜 𝑝𝑢𝑒𝑑𝑒 𝑠𝑒𝑟 𝑢𝑠𝑎𝑑𝑜 𝑒𝑛 𝑔𝑟𝑢𝑝𝑜𝑠.`,
-admin: `『💥』𝐸𝑙 𝑐𝑜𝑚𝑎𝑛𝑑𝑜 𝑠𝑜𝑙𝑜 𝑝𝑢𝑒𝑑𝑒 𝑠𝑒𝑟 𝑢𝑠𝑎𝑑𝑜 𝑝𝑜𝑟 𝑙𝑜𝑠 𝑎𝑑𝑚𝑖𝑛𝑖𝑠𝑡𝑟𝑎𝑑𝑜𝑟𝑒𝑠 𝑑𝑒𝑙 𝑔𝑟𝑢𝑝𝑜.`,
-botAdmin: `『💥』𝑃𝑎𝑟𝑎 𝑒𝑗𝑒𝑐𝑢𝑡𝑎𝑟 𝑒𝑙 𝑐𝑜𝑚𝑎𝑛𝑑𝑜 𝑑𝑒𝑏𝑜 𝑠𝑒𝑟 𝑎𝑑𝑚𝑖𝑛𝑖𝑠𝑡𝑟𝑎𝑑𝑜𝑟 𝑑𝑒𝑙 𝑔𝑟𝑢𝑝𝑜.`
-}[type]
-if (msg) return conn.reply(m.chat, msg, m, rcanal).then(_ => m.react('✖️'))
 }
+}
+}
+
+global.dfail = (type, m, conn,rcanal) => {
+const msg = {
+        rowner: '🔥 𝖤𝗌𝗍𝖺 𝖿𝗎𝗇𝖼𝗂𝗈́𝗇 𝗌𝗈𝗅𝗈 𝗉𝗎𝖾𝖽𝖾 𝗌𝖾𝗋 𝗎𝗍𝗂𝗅𝗂𝗓𝖺𝖽𝖺 𝗉𝗈𝗋 𝖾𝗅 𝖼𝗋𝖾𝖺𝖽𝗈𝗋 𝖽𝖾𝗅 𝖻𝗈𝗍',
+        owner: '🔥 𝖤𝗌𝗍𝖺 𝖿𝗎𝗇𝖼𝗂𝗈́𝗇 𝗌𝗈𝗅𝗈 𝗉𝗎𝖾𝖽𝖾 𝗌𝖾𝗋 𝗎𝗍𝗂𝗅𝗂𝗓𝖺𝖽𝖺 𝗉𝗈𝗋 𝖾𝗅 𝗉𝗋𝗈𝗉𝗂𝖾𝗍𝖺𝗋𝗂𝗈 𝖽𝖾𝗅 𝖻𝗈𝗍',
+        mods: '🔥 𝖤𝗌𝗍𝖾 𝖼𝗈𝗆𝖺𝗇𝖽𝗈 𝗌𝗈𝗅𝗈 𝗉𝗎𝖾𝖽𝖾 𝗌𝖾𝗋 𝗎𝗍𝗂𝗅𝗂𝗓𝖺𝖽𝗈 𝗉𝗈𝗋 𝗅𝗈𝗌 𝗆𝗈𝖽𝖾𝗋𝖺𝖽𝗈𝗋𝖾𝗌 𝖽𝖾𝗅 𝖻𝗈𝗍',
+        premium: '🔥 𝖤𝗌𝗍𝖾 𝖼𝗈𝗆𝖺𝗇𝖽𝗈 𝗌𝗈𝗅𝗈 𝗉𝗎𝖾𝖽𝖾 𝗌𝖾𝗋 𝗎𝗍𝗂𝗅𝗂𝗓𝖺𝖽𝗈 𝗉𝗈𝗋 𝗎𝗌𝗎𝖺𝗋𝗂𝗈𝗌 𝗉𝗋𝖾𝗆𝗂𝗎𝗆',
+        group: '🔥 𝖤𝗌𝗍𝖾 𝖼𝗈𝗆𝖺𝗇𝖽𝗈 𝗌𝗈𝗅𝗈 𝗉𝗎𝖾𝖽𝖾 𝗌𝖾𝗋 𝖾𝗃𝖾𝖼𝗎𝗍𝖺𝖽𝗈 𝖾𝗇 𝗀𝗋𝗎𝗉𝗈𝗌',
+        private: '🔥 𝖤𝗌𝗍𝖺 𝖿𝗎𝗇𝖼𝗂𝗈́𝗇 𝗌𝗈𝗅𝗈 𝗉𝗎𝖾𝖽𝖾 𝗌𝖾𝗋 𝖾𝗃𝖾𝖼𝗎𝗍𝖺𝖽𝖺 𝖾𝗇 𝗆𝗂 𝖼𝗁𝖺𝗍 𝗉𝗋𝗂𝗏𝖺𝖽𝗈',
+        admin: '🔥 𝖤𝗌𝗍𝖾 𝖼𝗈𝗆𝖺𝗇𝖽𝗈 𝗌𝗈𝗅𝗈 𝗉𝗎𝖾𝖽𝖾 𝗌𝖾𝗋 𝗎𝗍𝗂𝗅𝗂𝗓𝖺𝖽𝗈 𝗉𝗈𝗋 𝗅𝗈𝗌 𝖺𝖽𝗆𝗂𝗇𝗌 𝖽𝖾𝗅 𝗀𝗋𝗎𝗉𝗈!!',
+        botAdmin: '🔥 𝖯𝖺𝗋𝖺 𝗉𝗈𝖽𝖾𝗋 𝗎𝗌𝖺𝗋 𝖾𝗌𝗍𝖾 𝖼𝗈𝗆𝖺𝗇𝖽𝗈 𝖾𝗌 𝗇𝖾𝖼𝖾𝗌𝖺𝗋𝗂𝗈 𝗊𝗎𝖾 𝗒𝗈 𝗌𝖾𝖺 𝖺𝖽𝗆𝗂𝗇!!',
+        restrict: '🔥 𝖤𝗌𝗍𝖺 𝖿𝗎𝗇𝖼𝗂𝗈́𝗇 𝖾𝗌𝗍𝖺 𝖽𝖾𝗌𝖺𝖼𝗍𝗂𝗏𝖺𝖽𝖺 𝗉𝗈𝗋 𝖾𝗅 𝖺𝖼𝗍𝗎𝖺𝗅 𝗈𝗐𝗇𝖾𝗋'
+}[type]
+if (msg) return conn.reply(m.chat, msg, m, rcanal).then(() => m.react("✖️"))
+}
+
 let file = global.__filename(import.meta.url, true)
 watchFile(file, async () => {
 unwatchFile(file)
