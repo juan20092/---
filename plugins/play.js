@@ -30,7 +30,7 @@ let handler = async (m, { conn, text, usedPrefix }) => {
       } catch {}
     }
 
-    const endpoint = `https://mayapi.ooguy.com/ytdl?url=${encodeURIComponent(url)}&type=mp3&quality=128kbps&apikey=may-e06b183a`
+    const endpoint = `https://mayapi.ooguy.com/ytdl?url=${encodeURIComponent(url)}&type=mp3&quality=128kbps&apikey=may-a807d468`
 
     const response = await fetch(endpoint)
     if (!response.ok) throw new Error('No se pudo obtener respuesta de MayAPI')
